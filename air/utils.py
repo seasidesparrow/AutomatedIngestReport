@@ -192,18 +192,24 @@ def query_graylog_all():
 
         #   master: too many records
         query_master_too_many_bibcodes = 'namespace_name:back-prod AND container_name:master_pipeline AND message:"too many records to add to db"'
-        data = _query_graylog(api, query_resolver_err, start, end, fields)
+        data = _query_graylog(api, query_master_too_many_bibcodes, start, end, fields)
         results.update({"master_too_many_bibs": data.get("total_results", 0)})
 
         #   fulltext: missing files
         query_fulltext_non_existent_files = 'namespace_name:back-prod AND container_name:fulltext_pipeline AND message:"is linked to a non-existent file"'
-        data = _query_graylog(api, query_resolver_err, start, end, fields)
+        data = _query_graylog(api, query_fulltext_non_existent_files, start, end, fields)
         results.update({"fulltext_nonexistent_file": data.get("total_results", 0)})
 
         #   augments: unmatched parentheses
-        query_fulltext_non_existent_files = 'namespace_name:back-prod AND container_name:augment_pipeline AND message:"Unbalanced Parentheses"'
-        data = _query_graylog(api, query_resolver_err, start, end, fields)
+        query_unmatched_parentheses = 'namespace_name:back-prod AND container_name:augment_pipeline AND message:"Unbalanced Parentheses"'
+        data = _query_graylog(api, query_unmatched_parentheses, start, end, fields)
         results.update({"augments_unbalanced_parens": data.get("total_results", 0)})
+
+        # ADSExport failures: create JSON output
+        query_adsexport_errors = 'namespace_name:back-prod AND container_name:import_pipeline AND message:"ADSExports failed"'
+        data = _query_graylog(api, query_adsexport_errors, start, end, fields)
+        json_data = _parse_import_failures(data)
+        results.update({"failures_json": json_data})
 
         # check pipelines for any errors
         pipelines = ['master','import','data','fulltext','orcid','citation_capture','augment','myads']
@@ -220,4 +226,26 @@ def query_graylog_all():
         raise GraylogException("Error querying graylog: %s" % err)
     else:
         return results
+
+def _parse_import_failures(graylog_data):
+    msg_json = {}
+    try:
+        messages = graylog_data.get("messages", [])
+        msg_list = []
+        for msg in messages:
+            msg_body = msg.get("message", {}).get("message", "")
+            msg_time = msg.get("message", {}).get("timestamp", "")
+            if "ADSExports failed to" not in msg_body:
+                bibc = msg_body.replace("ADSExports failed: ", "")
+                bibc = bibc.lstrip().split(' ')[0]
+                err = re.sub(r"ADSExports failed: ................... \(", "", msg_body).rstrip('\)')
+                mout = {"bibcode": bibc,
+                        "error": err,
+                        "time": msg_time}
+                msg_list.append(mout)
+        if msg_list:
+            msg_json["failures"] = msg_list
+    except Exception as err:
+        logger.warning("Unable to parse import failures, skipping: %s" % err)
+    return msg_json
 

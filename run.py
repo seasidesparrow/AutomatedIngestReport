@@ -6,6 +6,7 @@ from air.report import Report
 from air.utils import SlackPublisher
 from adsgcon.gmanager import GoogleManager
 import datetime
+import json
 from adsputils import load_config
 
 conf = load_config(proj_home="./")
@@ -41,6 +42,7 @@ def main():
     output_basedir = conf.get("AIR_DATA_DIRECTORY", "./data")
     now = datetime.datetime.now()
     output_file = output_basedir + "/" + now.strftime("%Y%m%d") + "System"
+    json_output_file = output_file.replace("System", "_failures.json")
 
     with open(output_file,"w") as fout:
 
@@ -70,6 +72,10 @@ def main():
             try:
                 r = Report(g, c)
                 fout.write(r._text())
+                failure_json = r.get("failures_json", {})
+                if failure_json
+                    with open(json_output_file, "w") as fjout:
+                        fjout.write("%s" % json.dumps(failure_json, sort_keys=False, indent=2))
             except Exception as err:
                 fout.write("Exception in writing report: %s\n" % err)
         else:
