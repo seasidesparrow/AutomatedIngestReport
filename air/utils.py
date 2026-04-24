@@ -7,6 +7,7 @@ import requests
 from shutil import move
 import subprocess
 from .exceptions import *
+import json
 
 from adsputils import setup_logging, load_config
 from googleapiclient.discovery import build
@@ -158,6 +159,32 @@ def _query_graylog(api, query, start, end, fields):
     except Exception as err:
         raise GraylogQueryException("Error querying Graylog: %s" %err)
 
+def query_graylog_new():
+    graylog_token = conf.get("GRAYLOG_TOKEN", "")
+    graylog_url = conf.get("GRAYLOG_URL", "")
+
+    api = Grapi(graylog_url, graylog_token)
+
+    # time range to be searched in Graylog
+    now = datetime.utcnow()
+    before = now - tsdelta(days=1)
+    start = before.isoformat(sep=' ', timespec='milliseconds')
+    end = (now + tsdelta(minutes=1)).isoformat(sep=' ', timespec='milliseconds')
+
+    # global query return values
+    fields = ",".join(["timestamp", "namespace_name", "container_name", "message"])
+
+    # this is where the results will be stored
+    results = {}
+
+    try:
+        # Query for ADSExport failures
+        query_export_failures = 'namespace_name:back-prod AND container_name:import_pipeline AND message:"ADSExports failed:"'
+        data = _query_graylog(api, query_export_failures, start, end, fields)
+        with open("./export_fail.json", "w") as fj:
+            fj.write(json.dumps(data, indent=2, sort_keys=True))
+    except Exception as err:
+        raise GraylogQueryException("Error querying Graylog: %s" % err)
 
 def query_graylog_all():
 
