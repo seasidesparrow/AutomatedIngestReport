@@ -9,3 +9,5 @@ ipaddress==1.0.23
 psycopg2-binary
 # pull from a specific commit of grapi (for graylog api)
 git+https://github.com/interputed/grapi.git@8438be4da1ba7374e216449303beb50d41712f10
+httpx[http2]==0.28.1
+ijson>=3.0.1

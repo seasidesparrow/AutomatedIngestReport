@@ -4,6 +4,8 @@ from __future__ import absolute_import
 from builtins import str
 from builtins import zip
 from builtins import object
+import httpx
+import ijson
 import urllib3
 import requests
 import re
@@ -160,30 +162,25 @@ class Gather(object):
 
 
     def solr_bibcodes_list(self):
-        url = conf.get('SOLR_URL', '')
-        query_1 = 'select?fl=bibcode&cursorMark='
-        query_2 = '&q=*%3A*&rows=20000&sort=bibcode%20asc%2Cid%20asc&wt=json'
+        solr_url = conf.get('SOLR_URL', '')
+        params = {"q": "*:*", "fl": "bibcode", "sort": "bibcode asc"}
+        export_url = solr_url + "export"
 
-        cursormark_token = '*'
-        last_token = ''
         bibcode_list = list()
-        bibcode_count = 0
         try:
-            while cursormark_token != last_token:
-                q_url = url + query_1 + cursormark_token + query_2
-                j = self._return_query(q_url)
-                last_token = cursormark_token
-                try:
-                    cursormark_token = j['nextCursorMark']
-                except Exception as err:
-                    logger.error('Malformed result from query: %s' % err)
-                    logger.error('Failed to extract bibcodes: %s' % err)
-                else:
-                    resp = j['response']
-                    if bibcode_count == 0:
-                        bibcode_count = resp['numFound']
-                    docs = resp['docs']
-                    bibcode_list.extend(x['bibcode'] for x in docs)
+            client = httpx.Client(http1=False, http2=True, timeout=httpx.Timeout(30, read=None))
+            with client, client.stream("GET", export_url, params=params) as resp:
+                events = ijson.sendable_list()
+                parser = ijson.parse_coro(events)
+                for chunk in resp.iter_bytes():
+                    parser.send(chunk)
+                    for prefix, _, value in events:
+                        if prefix == "response.docs.item.bibcode":
+                            bibcode_list.append(value)
+                        elif prefix == "response.docs.item.EXCEPTION":
+                            raise Exception(f"Solr reported an error mid-export: {value}")
+                    del events[:]
+                parser.close()
         except Exception as err:
             pass
         else:
