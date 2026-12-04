@@ -25,7 +25,7 @@ from datetime import timedelta
 from sqlalchemy import create_engine, func, select
 from sqlalchemy.orm import Session
 
-from adsmp.models import Records  
+from .models import Records  
 
 # from apiclient.discovery import build
 from .utils import Filename, FileType, Date, conf, logger, sort, query_graylog_all
