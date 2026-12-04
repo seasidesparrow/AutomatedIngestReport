@@ -200,7 +200,7 @@ class Gather(object):
             filename = Filename.get(self.date, FileType.SOLR)
             try:
                 with open(filename, 'w') as f:
-                    f.write("\n".join(bibcode_list)
+                    f.write("\n".join(bibcode_list))
                 sort(filename)
             except Exception as err:
                 logger.error("In gather.solr_bibcodes_list: %s" % err)
