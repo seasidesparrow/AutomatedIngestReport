@@ -4,6 +4,7 @@ from __future__ import absolute_import
 from builtins import str
 from builtins import zip
 from builtins import object
+import os
 import httpx
 import ijson
 import urllib3
@@ -44,7 +45,7 @@ class Gather(object):
         self.postgres()
         self.classic()
         self.solr_bibcodes_list()
-        self.get_prod_stats()
+        self.get_pipeline_stats()
         try:
             self.fulltext()
         except Exception as err:
@@ -52,11 +53,16 @@ class Gather(object):
 
     def canonical(self):
         """create local copy of canonical bibcodes"""
-        c = conf.get('CLASSIC_CANONICAL_FILE', '')
-        air = Filename.get(self.date, FileType.CANONICAL)
-        logger.debug('making local copy of canonical bibcodes file, from %s to %s', c, air)
-        shutil.copy(c, air)
-        sort(air)
+        try:
+            c = conf.get('CLASSIC_CANONICAL_FILE', '')
+            air = Filename.get(self.date, FileType.CANONICAL)
+            shutil.copy(c, air)
+            if os.path.isfile(air):
+                sort(air)
+            else:
+                raise Exception("Canonical list %s does not exist" % air)
+        except Exception as err:
+            logger.error("Error in gather.canonical: %s")
 
     def _return_query(self, url, method='get', data='', headers='', verify=False):
         urllib3.disable_warnings(urllib3.exceptions.InsecureRequestWarning)
@@ -136,19 +142,20 @@ class Gather(object):
         else:
             self.values.update(graylog_result_dict)
 
-    def get_prod_stats(self):
+    def get_pipeline_stats(self):
         headers = {'Authorization': 'Bearer %s' % conf.get('ADS_API_TOKEN', '')}
+        stats = {}
         try:
             rQuery = requests.get(conf.get('ADS_API_URL', ''), headers=headers)
             data = rQuery.json()
-            stats = data['stats']['stats_fields']['citation_count']
+            stats = data.get('stats', {}).get('stats_fields', {}).get('citation_count', {})
             # alternate source count:
             # bumblebee_bibcode_count = str(int(data['response']['numfound']))
         except Exception as err:
-            logger.warn('Error getting stats from prod search API: %s' % err)
+            logger.warn('Error getting stats from search API: %s' % err)
         else:
-            self.values['prod_bibcode_count'] = str(int(stats['count']) + int(stats['missing']))
-            self.values['prod_citation_count'] = stats['sum']
+            self.values['pipeline_bibcode_count'] = str(int(stats['count']) + int(stats['missing']))
+            self.values['pipeline_citation_count'] = stats['sum']
 
         # compare with classic
         try:
@@ -182,7 +189,7 @@ class Gather(object):
                     del events[:]
                 parser.close()
         except Exception as err:
-            pass
+            logger.error("Error exporting bibcodes from Solr: %s" % err)
         else:
             filename = Filename.get(self.date, FileType.SOLR)
             try:

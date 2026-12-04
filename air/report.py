@@ -32,7 +32,7 @@ class Report(object):
     _text_template = '''
 <html>
 <body>
-<h1>Ingest Report</h1>
+<h1>Ingest Report for $backoffice_environment</h1>
 <h2>Status</h2>
 
 <p>Number of myADS emails sent today: $myads_email_count</p>
@@ -49,25 +49,25 @@ class Report(object):
 
 <p>Number of canonical bibcodes: $canonical, $canonical_delta</p>
 <p>Number of backoffice solr bibcodes: $solr, $solr_delta</p>
-<p>Number of bumblebee bibcodes: $prod_bibcode_count</p>
+<p>Number of bumblebee bibcodes: $pipeline_bibcode_count</p>
 
 <h3>Citation Counts:</h3>
 <p>Number of citations in Classic: $classic_citation_count</p>
-<p>Number of citations in Bumblebee: $prod_citation_count</p>
+<p>Number of citations in Bumblebee: $pipeline_citation_count</p>
 <p>Difference in count (Classic - Bumblebee): $delta_citation_count</p>
 
 
 <h2>Errors</h2>
 
 <p>Error counts from kibana:<br>
-backoffice_prod_master_pipeline: $master_piperr <br>
-backoffice_prod_import_pipeline: $import_piperr <br>
-backoffice_prod_data_pipeline: $data_piperr <br>
-backoffice_prod_fulltext_pipeline: $fulltext_piperr <br>
-backoffice_prod_orcid_pipeline: $orcid_piperr <br>
-backoffice_prod_citation_capture_pipeline: $citation_capture_piperr <br>
-backoffice_prod_augment_pipeline: $augment_piperr <br>
-backoffice_prod_myads_pipeline: $myads_piperr <br></p>
+backoffice_pipeline_master_pipeline: $master_piperr <br>
+backoffice_pipeline_import_pipeline: $import_piperr <br>
+backoffice_pipeline_data_pipeline: $data_piperr <br>
+backoffice_pipeline_fulltext_pipeline: $fulltext_piperr <br>
+backoffice_pipeline_orcid_pipeline: $orcid_piperr <br>
+backoffice_pipeline_citation_capture_pipeline: $citation_capture_piperr <br>
+backoffice_pipeline_augment_pipeline: $augment_piperr <br>
+backoffice_pipeline_myads_pipeline: $myads_piperr <br></p>
 
 <h3>Fulltext Error Counts:</h3>
 <p>

@@ -4,6 +4,7 @@ from os import remove
 import os.path
 import urllib3
 import requests
+import re
 from shutil import move
 import subprocess
 from .exceptions import *

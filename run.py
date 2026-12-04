@@ -3,7 +3,7 @@ import argparse
 from air.gather import Gather
 from air.compute import Compute
 from air.report import Report
-from air.utils import SlackPublisher
+from air.utils import SlackPublisher, logger
 from adsgcon.gmanager import GoogleManager
 import datetime
 import json
@@ -29,6 +29,13 @@ def getargs():
                         action="store_true",
                         help="compute based on gathered data files")
 
+    parser.add_argument("-q",
+                        "--quiet",
+                        default=False,
+                        dest="quiet",
+                        action="store_true",
+                        help="Omit google upload and Slack notification")
+
     return parser.parse_args()
 
 
@@ -42,7 +49,6 @@ def main():
     output_basedir = conf.get("AIR_DATA_DIRECTORY", "./data")
     now = datetime.datetime.now()
     output_file = output_basedir + "/" + now.strftime("%Y%m%d") + "System"
-    json_output_file = output_file.replace("System", "_failures.json")
 
     with open(output_file,"w") as fout:
 
@@ -72,34 +78,33 @@ def main():
             try:
                 r = Report(g, c)
                 fout.write(r._text())
-                failure_json = r.get("failures_json", {})
-                if failure_json
-                    with open(json_output_file, "w") as fjout:
-                        fjout.write("%s" % json.dumps(failure_json, sort_keys=False, indent=2))
             except Exception as err:
                 fout.write("Exception in writing report: %s\n" % err)
         else:
-            print("No report generated, skipping write.")
+            logger.warning("No report generated, skipping write.")
 
-    try:
-        folderId = conf.get("GOOGLE_SYSTEM_FOLDER", None)
-        secretsPath = conf.get("GOOGLE_SECRETS_FILENAME", None)
-        scopesList = [conf.get("GOOGLE_API_SCOPE", "https://localhost/auth/none")]
-        up = GoogleManager(authtype="service",
-                           folderId=folderId,
-                           secretsFile=secretsPath,
-                           scopes=scopesList,
-                           resource="drive",
-                           api_version="v3")
-        kwargs = {"infile": output_file,
-                  "folderId": folderId,
-                  "mtype": "text/html",
-                  "meta_mtype": "application/vnd.google-apps.document"}
-        out_id = up.upload_file(**kwargs)
-        slack = SlackPublisher(out_id)
-        slack.push()
-    except Exception as err:
-        print("Exception uploading report: %s\n" % err)
+    if args.quiet:
+        logger.info("Skipping output to Google and Slack.")
+    else:
+        try:
+            folderId = conf.get("GOOGLE_SYSTEM_FOLDER", None)
+            secretsPath = conf.get("GOOGLE_SECRETS_FILENAME", None)
+            scopesList = [conf.get("GOOGLE_API_SCOPE", "https://localhost/auth/none")]
+            up = GoogleManager(authtype="service",
+                               folderId=folderId,
+                               secretsFile=secretsPath,
+                               scopes=scopesList,
+                               resource="drive",
+                               api_version="v3")
+            kwargs = {"infile": output_file,
+                      "folderId": folderId,
+                      "mtype": "text/html",
+                      "meta_mtype": "application/vnd.google-apps.document"}
+            out_id = up.upload_file(**kwargs)
+            slack = SlackPublisher(out_id)
+            slack.push()
+        except Exception as err:
+            logger.warning("Exception uploading report: %s\n" % err)
 
 if __name__ == "__main__":
     main()
