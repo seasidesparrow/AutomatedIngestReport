@@ -45,12 +45,12 @@ class Gather(object):
         self.values['failed_tests'] = []
 
     def all(self):
-        self.graylog()
-        self._query_solr()
-        self.canonical()
-        self.new_postgres()
-        self.classic()
         self.solr_bibcodes_list()
+        self.graylog()
+        self.query_solr()
+        self.canonical()
+        self.postgres()
+        self.classic()
         self.get_pipeline_stats()
         try:
             self.fulltext()
@@ -87,7 +87,7 @@ class Gather(object):
             return {}
 
 
-    def _query_solr(self):
+    def query_solr(self):
         """obtain admin oriented data from solr instance """
         url_base = conf.get('SOLR_URL', '')
         query = 'admin/mbeans?stats=true&cat=%s&wt=json'
@@ -200,11 +200,10 @@ class Gather(object):
             filename = Filename.get(self.date, FileType.SOLR)
             try:
                 with open(filename, 'w') as f:
-                    for b in bibcode_list:
-                        f.write(b+'\n')
+                    f.write("\n".join(bibcode_list)
                 sort(filename)
             except Exception as err:
-                logger.error('In gather.solr_bibcodes_list: %s' % err)
+                logger.error("In gather.solr_bibcodes_list: %s" % err)
 
 
     def classic(self):
@@ -230,11 +229,10 @@ class Gather(object):
             logger.info(msg)
             self.values['failed_tests'].extend(msg)
 
-    def new_postgres(self):
+    def postgres(self):
 
         engine = create_engine(conf.get('SQLALCHEMY_URL_MASTER', ''), echo=False)
         since = func.now() - timedelta(days=1)   # same as NOW() - '1 day'::INTERVAL
-
         conditions = {
             'metrics_updated_count':   Records.metrics_updated > since,
             'metrics_null_count':      Records.metrics.is_(None),
@@ -247,16 +245,17 @@ class Gather(object):
         }
 
         # One query: SELECT count(*) FILTER (WHERE ...) AS name, ... FROM records
-        stmt = select(
-            *(func.count().filter(cond).label(name) for name, cond in conditions.items())
-        ).select_from(Records)
-
+        columns = [func.count().filter(cond).label(name) for name, cond in conditions.items()]
         with Session(engine) as session:
-            row = session.execute(stmt).one()
-        engine.dispose()
-
-        for name in conditions:
-            self.values[name] = str(row._mapping[name])
+            try:
+                row = session.query(*columns).select_from(Records).one()
+                for name in conditions:
+                    self.values[name] = str(row._mapping[name])
+            except Exception as err:
+                logger.warning("Error getting records stats: %s" % err)
+            finally:
+                session.close()
+                engine.dispose()
 
         logger.info('from metrics database, null count = %s, 1 day updated count = %s', self.values['metrics_null_count'], self.values['metrics_updated_count'])
 
