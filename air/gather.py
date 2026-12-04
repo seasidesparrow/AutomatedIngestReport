@@ -11,7 +11,6 @@ import urllib3
 import requests
 import re
 import shutil
-from sqlalchemy import create_engine
 from subprocess import Popen, PIPE, STDOUT
 import shlex
 import glob
@@ -20,6 +19,13 @@ from dateutil.tz import tzutc
 import datetime
 import time
 import pytz
+
+from datetime import timedelta
+
+from sqlalchemy import create_engine, func, select
+from sqlalchemy.orm import Session
+
+from adsmp.models import Records  
 
 # from apiclient.discovery import build
 from .utils import Filename, FileType, Date, conf, logger, sort, query_graylog_all
@@ -42,7 +48,7 @@ class Gather(object):
         self.graylog()
         self._query_solr()
         self.canonical()
-        self.postgres()
+        self.new_postgres()
         self.classic()
         self.solr_bibcodes_list()
         self.get_pipeline_stats()
@@ -224,36 +230,35 @@ class Gather(object):
             logger.info(msg)
             self.values['failed_tests'].extend(msg)
 
-    def postgres(self):
-        # consider building on ADSPipelineUtils
+    def new_postgres(self):
 
         engine = create_engine(conf.get('SQLALCHEMY_URL_MASTER', ''), echo=False)
-        connection = engine.connect()
-        self.values['metrics_updated_count'] = self.exec_sql(connection,
-                                                        "select count(*) from records where metrics_updated>now() - interval ' 1 day';")
-        self.values['metrics_null_count'] = self.exec_sql(connection,
-                                                     "select count(*) from records where metrics is null;")
+        since = func.now() - timedelta(days=1)   # same as NOW() - '1 day'::INTERVAL
 
-        self.values['master_total_changed'] = self.exec_sql(connection,
-                                                       "select count(*) from records where processed >= NOW() - '1 day'::INTERVAL;")
-        self.values['master_solr_changed'] = self.exec_sql(connection,
-                                                      "select count(*) from records where solr_processed >= NOW() - '1 day'::INTERVAL;")
-        self.values['master_bib_changed'] = self.exec_sql(connection,
-                                                     "select count(*) from records where bib_data_updated >= NOW() - '1 day'::INTERVAL;")
-        self.values['master_fulltext_changed'] = self.exec_sql(connection,
-                                                          "select count(*) from records where fulltext_updated >= NOW() - '1 day'::INTERVAL;")
-        self.values['master_orcid_changed'] = self.exec_sql(connection,
-                                                       "select count(*) from records where orcid_claims_updated >= NOW() - '1 day'::INTERVAL;")
-        self.values['master_nonbib_changed'] = self.exec_sql(connection,
-                                                        "select count(*) from records where nonbib_data_updated >= NOW() - '1 day'::INTERVAL;")
+        conditions = {
+            'metrics_updated_count':   Records.metrics_updated > since,
+            'metrics_null_count':      Records.metrics.is_(None),
+            'master_total_changed':    Records.processed >= since,
+            'master_solr_changed':     Records.solr_processed >= since,
+            'master_bib_changed':      Records.bib_data_updated >= since,
+            'master_fulltext_changed': Records.fulltext_updated >= since,
+            'master_orcid_changed':    Records.orcid_claims_updated >= since,
+            'master_nonbib_changed':   Records.nonbib_data_updated >= since,
+        }
 
-        connection.close()
-        logger.info('from metrics database, null count = %s, 1 day updated count = %s' % (self.values['metrics_null_count'], self.values['metrics_updated_count']))
+        # One query: SELECT count(*) FILTER (WHERE ...) AS name, ... FROM records
+        stmt = select(
+            *(func.count().filter(cond).label(name) for name, cond in conditions.items())
+        ).select_from(Records)
 
-    def exec_sql(self, connection, query):
-        result = connection.execute(query)
-        count = result.first()[0]
-        return str(count)
+        with Session(engine) as session:
+            row = session.execute(stmt).one()
+        engine.dispose()
+
+        for name in conditions:
+            self.values[name] = str(row._mapping[name])
+
+        logger.info('from metrics database, null count = %s, 1 day updated count = %s', self.values['metrics_null_count'], self.values['metrics_updated_count'])
 
     def fulltext(self):
 

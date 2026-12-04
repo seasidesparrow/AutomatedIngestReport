@@ -1,7 +1,6 @@
 git+https://github.com/adsabs/ADSGoogleConnector.git@v0.0.4
-adsputils==1.4.3
-elasticsearch_dsl==6.1.0
-elasticsearch2==2.5.0
+#adsputils==1.4.3
+git+https://github.com/adsabs/ADSMasterPipeline.git@v1.14.5
 future==0.18.2
 importlib_metadata==1.6.0
 ipaddress==1.0.23

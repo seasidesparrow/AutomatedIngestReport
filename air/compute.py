@@ -1,6 +1,6 @@
 from __future__ import absolute_import
 
-from os import path, getenv
+from os import path, environ
 from builtins import object
 from .utils import Filename, FileType, FileAdjective, Date, comm, lines_in_file, conf
 from adsgcon.gmanager import GoogleManager
@@ -13,7 +13,7 @@ class Compute(object):
         self.start = start
         self.end = end
         self.values = {}
-        self.values["backoffice_environment"] = getenv("ENVIRONMENT")
+        self.values["backoffice_environment"] = environ.get("ENVIRONMENT", "Unspecified environment variable")
 
     def canonical(self):
         try:
