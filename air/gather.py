@@ -52,10 +52,11 @@ class Gather(object):
         self.postgres()
         self.classic()
         self.get_pipeline_stats()
-        try:
-            self.fulltext()
-        except Exception as err:
-            logger.info('Problem with fulltext searching: %s' % err)
+        # Note: we get fulltext errors from graylog now
+        #try:
+        #    self.fulltext()
+        #except Exception as err:
+        #    logger.info('Problem with fulltext searching: %s' % err)
 
     def canonical(self):
         """create local copy of canonical bibcodes"""
