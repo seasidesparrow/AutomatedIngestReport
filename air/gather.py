@@ -25,7 +25,7 @@ from datetime import timedelta
 from sqlalchemy import create_engine, func, select
 from sqlalchemy.orm import Session
 
-from .models import Records  
+from .models import Records
 
 # from apiclient.discovery import build
 from .utils import Filename, FileType, Date, conf, logger, sort, query_graylog_all
@@ -182,8 +182,9 @@ class Gather(object):
 
         bibcode_list = list()
         try:
-            client = httpx.Client(http1=False, http2=True, timeout=httpx.Timeout(30, read=None))
+            client = httpx.Client(http1=False, http2=True, timeout=httpx.Timeout(30, read=15))
             with client, client.stream("GET", export_url, params=params) as resp:
+                resp.raise_for_status()
                 events = ijson.sendable_list()
                 parser = ijson.parse_coro(events)
                 for chunk in resp.iter_bytes():
@@ -197,6 +198,7 @@ class Gather(object):
                 parser.close()
         except Exception as err:
             logger.error("Error exporting bibcodes from Solr: %s" % err)
+            return []
         else:
             filename = Filename.get(self.date, FileType.SOLR)
             try:
